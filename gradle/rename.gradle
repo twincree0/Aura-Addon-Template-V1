@@ -1,0 +1,58 @@
+// The command renameAddon: puts the name of your addon everywhere in the project. It works once, on a fresh copy of the template.
+//   gradle renameAddon -PaddonId=frost "-PaddonName=Frost Powers" -Pauthor=yourname
+tasks.register('renameAddon') {
+    group = 'aura addon'
+    description = 'Puts the id and name of your addon everywhere. Needs -PaddonId, -PaddonName and -Pauthor.'
+    notCompatibleWithConfigurationCache('It changes the project itself')
+
+    doLast {
+        var given = gradle.startParameter.projectProperties
+        String id = given.addonId, name = given.addonName, author = given.author
+        String example = 'gradle renameAddon -PaddonId=frost "-PaddonName=Frost Powers" -Pauthor=yourname'
+
+        if (mod_id != 'youraddon') throw new GradleException("This project already has a name of its own: ${mod_id}. See \"Renaming again\" in docs/01-setup.md.")
+        if (!id || !name || !author) throw new GradleException("Give all three values, like this: ${example}")
+        if (!(id ==~ /[a-z][a-z0-9_]{1,63}/)) throw new GradleException("The id \"${id}\" does not work. Use 2 to 64 lowercase letters, digits or _, and start with a letter.")
+        if (id in ['aura', 'minecraft', 'neoforge', 'curios', 'jei', 'c', 'youraddon', 'twins_iron_man', 'main', 'java', 'com', 'net', 'dev'] || javax.lang.model.SourceVersion.isKeyword(id))
+            throw new GradleException("The id \"${id}\" is already taken by something else. Choose another one.")
+        if ((name + author).find(/["\\$'<>&]/)) throw new GradleException('The name and the author cannot have any of these in them: " \' \\ $ < > &')
+
+        String folder = author.toLowerCase(Locale.ROOT).replaceAll(/[^a-z0-9_]/, '')
+        if (!folder) folder = 'addon'
+        if (Character.isDigit(folder.charAt(0)) || javax.lang.model.SourceVersion.isKeyword(folder)) folder = '_' + folder
+        String code = "${folder}.${id}"
+
+        var texts = fileTree(projectDir) {
+            include 'src/**/*.java', 'src/**/*.json', 'docs/**/*.md', 'README.md', 'settings.gradle', 'gradle.properties'
+        }.files
+        texts.each { file ->
+            String before = file.getText('UTF-8')
+            String after = before.replace('com.example.youraddon', code).replace('com/example/youraddon', code.replace('.', '/'))
+                    .replace('youraddon', id)
+            if (file.name == 'gradle.properties') {
+                // Gradle reads other letters than the English ones only in this form.
+                var plain = { String s -> s.collect { c -> (c as char) < 128 ? c : String.format('\\u%04x', (int) (c as char)) }.join() }
+                after = after.replace('mod_name=Your Addon', 'mod_name=' + plain(name)).replace('mod_authors=You', 'mod_authors=' + plain(author))
+            } else {
+                after = after.replace('Your Addon', name)
+            }
+            if (after != before) file.setText(after, 'UTF-8')
+        }
+
+        var move = { String from, String to ->
+            var source = file(from).toPath()
+            var target = file(to).toPath()
+            java.nio.file.Files.createDirectories(target.parent)
+            java.nio.file.Files.move(source, target)
+        }
+        move('src/main/java/com/example/youraddon', 'src/main/java/' + code.replace('.', '/'))
+        move('src/main/resources/assets/youraddon', "src/main/resources/assets/${id}")
+        move('src/main/resources/data/youraddon', "src/main/resources/data/${id}")
+        // Only goes if nothing else is in there.
+        file('src/main/java/com/example').delete()
+        file('src/main/java/com').delete()
+
+        println "Done. Your addon is now \"${name}\" with the id ${id}, and its code is in src/main/java/${code.replace('.', '/')}."
+        println 'In IntelliJ, press the reload button in the Gradle panel now.'
+    }
+}

@@ -1,0 +1,93 @@
+// You do not need to change this file. Your addon's name and version are in gradle.properties.
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.151'
+    id 'idea'
+}
+
+apply from: 'gradle/rename.gradle'
+
+version = mod_version
+group = mod_group_id
+base.archivesName = mod_id
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+repositories {
+    // JEI
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.blamejared.com' } }
+        filter { includeGroup 'mezz.jei'; includeGroup 'net.mezzdev.config' }
+    }
+}
+
+neoForge {
+    version = neo_version
+
+    runs {
+        client {
+            client()
+            // A second player for your own server: runClient -Pplayer=Friend
+            if (project.hasProperty('player')) {
+                programArguments.addAll '--username', project.property('player')
+                gameDirectory = project.file("run/players/${project.property('player')}")
+            }
+        }
+        server {
+            server()
+            programArgument '--nogui'
+            gameDirectory = project.file('run/server')
+        }
+        configureEach {
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+dependencies {
+    implementation files("libs/aura-${aura_version}.jar")
+    // Aura keeps suits in slots of Curios.
+    implementation files("libs/curios-neoforge-${curios_version}.jar")
+    localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+}
+
+// Fills the values from gradle.properties into neoforge.mods.toml.
+var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    var values = [
+            mod_id           : mod_id,
+            minecraft_version: minecraft_version,
+            mod_name         : mod_name,
+            mod_authors      : mod_authors,
+            mod_description  : mod_description,
+            mod_license      : mod_license,
+            mod_version      : mod_version,
+            neo_version      : neo_version,
+            aura_version     : aura_version,
+    ]
+    inputs.properties values
+    expand values
+    from 'src/main/templates'
+    into 'build/generated/sources/modMetadata'
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.withType(ProcessResources).configureEach {
+    exclude '**/.gitkeep'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+idea.module.downloadSources = true
